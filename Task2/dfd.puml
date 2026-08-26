@@ -1,0 +1,101 @@
+@startuml
+
+title Диаграмма Потока Данных Future 2.0
+
+!include <c4/C4_Context.puml>
+!include <c4/C4_Container.puml>
+
+
+Person_Ext(client, "Клиент банка")
+Person_Ext(patient, "Пациент")
+
+Person(doc, "Врач")
+' Person(book, "Бухгалтер")
+Person(inventory_manager, "Сотрудник склада клиники")
+Person(analyst, "Аналитик")
+
+
+System_Ext(pharm_partner, "Партнер - Фармацевтика")
+System_Ext(electron_partner, "Партнер - Электроника")
+System_Ext(lab, "Лаборатория")
+
+
+System_Boundary(med, "Медицинская компания"){
+    ContainerDb(person_med, "Медицинские данные пацинетов",  "мед карта, итоги приема, анализы")
+    ContainerDb(schedule, "Записи на прием")
+    ContainerDb(ml_datasets, "Датасеты для ML")
+    ContainerDb(inventory, "Инвентарь клиник")
+    ContainerDb(product_data_med, "Витрина медицинских данных")
+}
+
+System_Boundary(banking, "Финуслуги"){
+    ContainerDb(bank_accounts, "Счета клиентов")
+    ContainerDb(credits, "Кредитные продукты")
+    ContainerDb(payments, "Платежи")
+    ContainerDb(product_data_bank, "Витрина банковских данных")
+}
+
+System_Boundary(clients, "Управление клиентами") {
+    ContainerDb(patients, "Данные пациентов")
+    ContainerDb(clients_db, "Данные клиентов")
+    ContainerDb(staff, "Данные сотрудников")
+    ContainerDb(product_data_clients, "Витрина пользовательских данных")
+}
+
+System_Boundary(pharm, "Фармацевтика") {
+    ContainerDb(pharm_catalog, "Каталог фармацевтических данных")
+    ContainerDb(product_data_pharm, "Витрина фармацевтики")
+}
+
+System_Boundary(electron, "Электроника") {
+    ContainerDb(electron_catalog, "Каталог данных электроники")
+    ContainerDb(product_data_electron, "Витрина электроники")
+}
+
+'=== Пациенты ===
+BiRel(patient, schedule, "запись на прием, просмотр записей")
+Rel(person_med, patient, "чтение мед показателей")
+Rel(patient, patients, "личные и контактные данные")
+
+'=== Инвентарь ===
+BiRel(inventory_manager, inventory, "просмотр/списывание/заказ оборудования")
+Rel(product_data_pharm, inventory_manager, "просмотр фармацевтических продуктов")
+Rel(product_data_electron, inventory_manager, "просмотр продуктов электроникиы")
+
+'=== Клиенты банка ===
+Rel(client, clients_db, "личные данные")
+BiRel(client, bank_accounts, "открытие/просмотр счетов")
+BiRel(client, credits, "открытие/просмотр кредитов")
+Rel(payments, client, "просмотр платежей")
+Rel(bank_accounts, product_data_bank, "ETL")
+Rel(credits, product_data_bank, "ETL")
+Rel(payments, product_data_bank, "ETL")
+
+'=== Врачи ===
+Rel(doc, staff, "запись личных данных")
+BiRel(doc, schedule, "чтение и редактирование записей")
+BiRel(doc, person_med, "чтение и редактирование медицинских данных")
+Rel(lab, person_med, "запись результатов анализов")
+
+'=== Мед Витрина ===
+Rel(person_med, ml_datasets, "построение датасетов")
+Rel(person_med, product_data_med, "ETL")
+Rel(schedule, product_data_med, "ETL")
+Rel(inventory, product_data_med, "ETL")
+
+'=== Витрина Фармацевтики ===
+Rel(pharm_partner, pharm_catalog, "запись данных в каталог")
+Rel(pharm_catalog, product_data_pharm, "ETL")
+
+'=== Витрина Электроники ===
+Rel(electron_partner, electron_catalog, "запись данных в каталог")
+Rel(electron_catalog, product_data_electron, "ETL")
+
+'=== Аналитик ===
+Rel(product_data_electron, analyst, "построение аналитических дашбордов")
+Rel(product_data_pharm, analyst, "построение аналитических дашбордов")
+Rel(product_data_med, analyst, "построение аналитических дашбордов")
+Rel(product_data_bank, analyst, "построение аналитических дашбордов")
+Rel(product_data_clients, analyst, "построение аналитических дашбордов")
+
+@enduml
