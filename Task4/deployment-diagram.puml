@@ -1,0 +1,54 @@
+@startuml
+title Развёртывание медицинского контура (Yandex Cloud, k8s)
+
+!include <c4/C4_Deployment.puml>
+
+skinparam linetype ortho
+skinparam defaultTextAlignment center
+skinparam relationshipFontColor Black
+skinparam relationshipFontSize 11
+
+Deployment_Node(folder, "Yandex Cloud folder", "вручную", "cloud_id / folder_id / биллинг")
+Deployment_Node(net, "Network", "Terraform", "VPC + subnet + security group")
+Deployment_Node(disks, "Disks", "Terraform", "boot-диски: k8s, nginx, gateway, redis, БД")
+
+Deployment_Node(k8s, "k8s cluster", "Terraform", "3 VM-ноды, Ubuntu 22.04") {
+    Container(emr, "emr-service", "Go", "медкарта — вручную / CI")
+    Container(schedule, "schedule-service", "Go", "запись на приём — вручную / CI")
+    Container(med_auth, "med-auth", "Go", "валидация JWT — вручную / CI")
+}
+
+Deployment_Node(nginx_vm, "VM: patient-nginx", "Terraform", "ЛК пациента, не в k8s") {
+    Container(nginx, "patient-lk-nginx", "nginx", "статика ЛК, proxy на gateway — вручную / CI")
+}
+
+Deployment_Node(gw_vm, "VM: api-gateway", "Terraform", "вход в медконтур, не в k8s") {
+    Container(gw, "med-api-gateway", "KrakenD", "вручную / CI")
+}
+
+Deployment_Node(redis_vm, "VM: redis", "Terraform", "отдельная нода кеша") {
+    ContainerDb(redis, "med-auth-cache", "Redis", "кеш JWKS / сессий — вручную / CI")
+}
+
+Deployment_Node(emr_db_vm, "VM: emr-db", "Terraform", "PostgreSQL ЭМК") {
+    ContainerDb(emr_db, "emr-db", "PostgreSQL", "медкарта — вручную / CI")
+}
+
+Deployment_Node(schedule_db_vm, "VM: schedule-db", "Terraform", "PostgreSQL записи") {
+    ContainerDb(schedule_db, "schedule-db", "PostgreSQL", "слоты приёма — вручную / CI")
+}
+
+Rel(folder, net, "содержит")
+Rel(net, k8s, "подключает")
+Rel(net, nginx_vm, "подключает")
+Rel(net, gw_vm, "подключает")
+Rel(net, redis_vm, "подключает")
+Rel(net, emr_db_vm, "подключает")
+Rel(net, schedule_db_vm, "подключает")
+Rel(disks, k8s, "boot_disk")
+Rel(disks, nginx_vm, "boot_disk")
+Rel(disks, gw_vm, "boot_disk")
+Rel(disks, redis_vm, "boot_disk")
+Rel(disks, emr_db_vm, "boot_disk")
+Rel(disks, schedule_db_vm, "boot_disk")
+@enduml

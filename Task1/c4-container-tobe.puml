@@ -1,0 +1,130 @@
+@startuml
+title TO-BE: контейнерная диаграмма Future 2.0
+
+!include <c4/C4_Context.puml>
+!include <c4/C4_Container.puml>
+
+LAYOUT_WITH_LEGEND()
+
+skinparam linetype ortho
+skinparam defaultTextAlignment center
+skinparam relationshipFontColor Black
+skinparam relationshipFontSize 11
+
+Person_Ext(patient, "Пациент")
+Person_Ext(bank_client, "Клиент банка")
+Person(doc, "Врач")
+Person(inventory_manager, "Сотрудник склада")
+Person(analyst, "Аналитик")
+
+System_Ext(lab, "Лаборатория")
+System_Ext(pharm_partner, "Партнёр — фарма")
+System_Ext(electron_partner, "Партнёр — электроника")
+System_Ext(mlops, "Обучение моделей", "Generic MLOps: обучение кандидатов, не клинический допуск (SageMaker / Vertex AI)")
+
+System(iam, "IAM", "Логин, выдача JWT, JWKS. Не хранит медкарту и профили")
+System(abac, "ABAC-движок","Проверка политик по атрибутам. Политики живут в доменах (OPA / Cedar)")
+System(lineage, "Data Lineage","Сквозной граф data product (DataHub / OpenLineage)")
+System(clients, "Управление клиентами", "Пациент и клиент банка, согласия, отзыв ПДн, склейка id без ЭМК")
+System(bank, "Банк",  "Счета, кредиты, платежи. Свой data product. Без внутренностей")
+System(pharm, "Фармацевтика", "Каталог + data product медикаментов")
+System(electron, "Электроника", "Каталог + data product электроники")
+System(analytics, "Аналитика", "Портал отчётов. Потребляет витрины доменов, не ЭМК")
+
+Container(doctor_ui, "Doc-Profile-Web", "Node.js", "ЛК врача: приём, карта, ИИ-рекомендации")
+Container(patient_ui, "Patient-Profile-Web", "Node.js", "ЛК пациента: запись, просмотр карты")
+Container(inventory_ui, "Inventory-Web", "Node.js", "Рабочее место склада")
+
+Container(med_api_gw, "med-api-gateway", "KrakenD", "Вход в медицинский контур")
+Container(med_auth, "med-auth", "Go", "Валидация JWT медицины (подпись, iss, aud). Не IdP")
+ContainerDb(med_auth_cache, "med-auth-cache", "Redis", "Кеш JWKS и сессий")
+
+Container(schedule, "schedule-service", "Go", "Запись на приём")
+ContainerDb(schedule_db, "schedule-db", "PostgreSQL")
+
+Container(emr, "emr-service", "Go", "Электронная медкарта, приёмы, исследования")
+ContainerDb(emr_db, "emr-db", "PostgreSQL", "ЭМК. Не публикуется в витрину")
+
+Container(inventory, "inventory-service", "Go", "Инвентарь и закупки клиники")
+ContainerDb(inventory_db, "inventory-db", "PostgreSQL")
+
+Container(med_inference, "medical-inference", "Python", "Клинический инференс: только approved-модель, признаки из ЭМК")
+Container(model_validator, "model-validator", "Python", "Клинический допуск версии модели")
+Container(model_registry, "model-registry", "MLflow", "Реестр версий и статуса allow/deny")
+ContainerDb(model_artifacts, "model-artifacts", "S3", "Артефакты моделей")
+ContainerDb(ml_datasets, "ml-datasets", "S3 / MinIO", "Датасеты из ЭМК с согласием. Не витрина")
+
+Container(med_etl, "med-etl", "Airflow", "Два DAG: витрина (запись+инвентарь) и выгрузка датасетов")
+ContainerDb(med_etl_db, "med-etl-db", "PostgreSQL", "Метаданные Airflow")
+ContainerDb(product_data_med, "product-data-med", "ClickHouse", "Витрина медсервиса: запись, инвентарь. Без ЭМК")
+
+Rel(patient, iam, "SSO")
+Rel(doc, iam, "SSO")
+Rel(inventory_manager, iam, "SSO")
+Rel(bank_client, iam, "SSO")
+Rel(analyst, iam, "SSO")
+
+Rel(patient, patient_ui, "запись, карта")
+Rel(doc, doctor_ui, "приём, ИИ")
+Rel(inventory_manager, inventory_ui, "склад")
+Rel(bank_client, bank, "счета")
+Rel(analyst, analytics, "отчёты")
+
+Rel(patient_ui, med_api_gw, "HTTPS")
+Rel(doctor_ui, med_api_gw, "HTTPS")
+Rel(inventory_ui, med_api_gw, "HTTPS")
+Rel(patient_ui, clients, "профиль, согласие, отзыв ПДн")
+Rel(bank_client, clients, "профиль клиента банка")
+
+Rel(med_api_gw, med_auth, "JWT")
+Rel(med_auth, med_auth_cache, "JWKS кеш")
+Rel(med_auth, iam, "JWKS")
+
+Rel(med_api_gw, schedule, "запись")
+Rel(med_api_gw, emr, "ЭМК")
+Rel(med_api_gw, inventory, "инвентарь")
+Rel(med_api_gw, med_inference, "ИИ-рек")
+Rel(med_api_gw, clients, "id пациента")
+
+Rel(schedule, schedule_db, "SQL")
+Rel(emr, emr_db, "SQL")
+Rel(inventory, inventory_db, "SQL")
+
+Rel(lab, emr, "исследования")
+Rel(emr, abac, "проверка доступа")
+Rel(emr, clients, "id / согласие")
+Rel(med_inference, abac, "доступ к признакам")
+
+Rel(inventory, pharm, "медикаменты")
+Rel(inventory, electron, "электроника")
+Rel(pharm_partner, pharm, "ассортимент")
+Rel(electron_partner, electron, "изделия")
+
+Rel(emr, med_inference, "признаки")
+Rel(med_inference, emr, "рекомендация")
+Rel(med_inference, model_registry, "версия")
+Rel(model_validator, model_registry, "allow/deny")
+Rel(model_validator, ml_datasets, "валидация")
+Rel(model_registry, model_artifacts, "артефакты")
+Rel(ml_datasets, mlops, "обучение")
+Rel(mlops, model_registry, "версия")
+
+Rel(schedule, med_etl, "CDC")
+Rel(inventory, med_etl, "CDC")
+Rel(emr, med_etl, "датасеты")
+Rel(med_etl, product_data_med, "витрина")
+Rel(med_etl, ml_datasets, "выгрузка")
+Rel(med_etl, med_etl_db, "SQL")
+Rel(med_etl, lineage, "lineage")
+
+Rel(clients, iam, "JWKS")
+Rel(bank, clients, "профиль клиента банка")
+Rel(clients, lineage, "витрина профиля")
+
+Rel(analytics, product_data_med, "KPI")
+Rel(analytics, clients, "витрина профиля")
+Rel(analytics, bank, "банк")
+Rel(analytics, pharm, "фарма")
+Rel(analytics, electron, "электроника")
+
+@enduml
